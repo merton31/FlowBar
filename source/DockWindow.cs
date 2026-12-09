@@ -885,7 +885,9 @@ internal sealed partial class DockWindow : Window
             dockHeadroom = P.Magnification ? barHeight * (Math.Clamp(P.MagnificationScale, 1.2, 3) - 1) : 0;
             Height = barHeight + dockHeadroom;
             Left = (screenPx.Left / dpi.DpiScaleX) + (width - Width) / 2;
-            bool replace = !smoke && !secondary && handle != 0 && P.ReplaceTaskbar && WindowsShell.HideTaskbar(P.AutoHideWindows);
+            // Главный док скрывает системные панели, но рабочую область резервирует каждый док на своём экране.
+            bool replace = !smoke && handle != 0 && P.ReplaceTaskbar &&
+                (secondary ? WindowsShell.TaskbarChanged : WindowsShell.HideTaskbar(P.AutoHideWindows));
             if (replace && !P.AutoHide)
             {
                 var height = (int)Math.Ceiling((barHeight + P.Edge) * dpi.DpiScaleY);
@@ -896,8 +898,8 @@ internal sealed partial class DockWindow : Window
                     {
                         reserved = true;
                         approvedArea = result;
+                        reservedHeight = height;
                     }
-                    reservedHeight = height;
                 }
             }
             else
