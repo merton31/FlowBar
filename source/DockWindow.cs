@@ -259,6 +259,15 @@ internal sealed partial class DockWindow : Window
     private void ReadWindows()
     {
         var current = WindowsShell.Windows();
+        if (!secondary)
+        {
+            var consent = current.FirstOrDefault(WindowsShell.IsConsentWindow);
+            bool handoff = P.ReplaceTaskbar && consent is not null;
+            WindowsShell.SetConsentTaskbarVisible(handoff);
+            if (consent is not null && consent.Handle != lastConsentWindow) WindowsShell.Activate(consent.Handle);
+            lastConsentWindow = consent?.Handle ?? 0;
+        }
+        current.RemoveAll(WindowsShell.IsConsentWindow);
         // Активным считается последнее окно из списка, бывшее на переднем плане (сам док фокус не берёт)
         var front = WindowsShell.Foreground();
         if (current.Any(item => item.Handle == front)) activeWindow = front;
@@ -274,6 +283,9 @@ internal sealed partial class DockWindow : Window
         if (!IsMouseOver && ContextMenu?.IsOpen != true && thumbnail is null) Refresh();
         else windowsDirty = true;
     }
+
+    private nint lastConsentWindow;
+    private bool consentLayout;
 
     // Без прав администратора Windows не отдаёт температуру: после трёх пустых ответов подряд спрашиваем раз в десять минут, а не каждые 15 секунд
     private int temperatureMisses;
@@ -343,6 +355,12 @@ internal sealed partial class DockWindow : Window
         if (barVisible && (!WindowsShell.Economy || ticks % 2 == 0)) foreach (var update in faces) update();
         if (!smoke)
         {
+            bool handoff = P.ReplaceTaskbar && WindowsShell.ConsentTaskbarVisible;
+            if (handoff != consentLayout && background.Child is FrameworkElement inner)
+            {
+                consentLayout = handoff;
+                PlaceLayout(inner);
+            }
             bool fullscreen = WindowsShell.IsFullscreen(display);
             var pointer = System.Windows.Forms.Cursor.Position;
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -359,6 +377,7 @@ internal sealed partial class DockWindow : Window
             bool revealedByEdge = atEdge && (!fullscreen || edgeTicks >= 2);
             if (held || IsMouseOver || revealedByEdge) hoverUntil = DateTime.UtcNow.AddMilliseconds(1200);
             var visible = BarShouldShow(fullscreen, P.AutoHide, P.ShowOnDesktop && WindowsShell.IsDesktopActive() && windows.All(item => WindowsShell.Minimized(item.Handle)), DateTime.UtcNow < hoverUntil, atEdge, edgeTicks, held);
+            if (handoff) visible = false;
             if (fullscreen != lastFullscreen)
             {
                 lastFullscreen = fullscreen;
@@ -886,7 +905,7 @@ internal sealed partial class DockWindow : Window
             // Главный док скрывает системные панели, но рабочую область резервирует каждый док на своём экране.
             bool replace = !smoke && handle != 0 && P.ReplaceTaskbar &&
                 (secondary ? WindowsShell.TaskbarChanged : WindowsShell.HideTaskbar(P.AutoHideWindows));
-            if (replace && !P.AutoHide)
+            if (replace && !P.AutoHide && !WindowsShell.ConsentTaskbarVisible)
             {
                 var height = (int)Math.Ceiling((barHeight + P.Edge) * dpi.DpiScaleY);
                 if (!reserved || height != reservedHeight || renegotiate)

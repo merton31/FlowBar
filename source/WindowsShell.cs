@@ -48,6 +48,16 @@ internal static partial class WindowsShell
     private static readonly string[] ProtectedProcesses =
         ["explorer", "csrss", "winlogon", "wininit", "services", "lsass", "dwm", "smss", "system", "svchost", "fontdrvhost", "sihost", "taskhostw", "flowbar", "lumadock", "applicationframehost"];
 
+    internal static bool IsConsentWindow(WindowInfo window) => IsConsentWindow(window, Environment.SystemDirectory);
+
+    internal static bool IsConsentWindow(WindowInfo window, string systemDirectory)
+    {
+        // Для защищённого процесса Windows иногда отдаёт только имя, без полного пути.
+        return window.Name.Equals("consent", StringComparison.OrdinalIgnoreCase) &&
+            (window.App.Equals("consent.exe", StringComparison.OrdinalIgnoreCase) ||
+             window.App.Equals(Path.Combine(systemDirectory, "consent.exe"), StringComparison.OrdinalIgnoreCase));
+    }
+
     internal static bool IsProtected(string path) =>
         ProtectedProcesses.Contains(Path.GetFileNameWithoutExtension(path), StringComparer.OrdinalIgnoreCase);
 

@@ -18,6 +18,8 @@ internal static partial class WindowsShell
     private static bool originalTaskbarVisibility;
     private static nint hiddenTaskbar;
     private static bool taskbarAutoHideOnly;
+    private static nint consentTaskbar;
+    internal static bool ConsentTaskbarVisible { get; private set; }
     private static readonly string recoveryDirectory = AppData.Root;
     public static uint TaskbarRestartMessage => RegisterWindowMessage("TaskbarCreated");
     public static bool TaskbarChanged => recovery is not null;
@@ -78,6 +80,20 @@ internal static partial class WindowsShell
                 return false;
             }
         }
+        if (ConsentTaskbarVisible)
+        {
+            // Оставляем кнопку UAC штатной оболочке. Квитанция восстановления остаётся у сторожа.
+            if (consentTaskbar != taskbar)
+            {
+                ApplyTaskbarState(taskbar, originalTaskbarState & ~1u, true);
+                SetSecondaryTaskbars(true);
+                hiddenTaskbar = 0;
+                consentTaskbar = taskbar;
+            }
+            else if (!IsWindowVisible(taskbar)) ApplyTaskbarState(taskbar, originalTaskbarState & ~1u, true);
+            return true;
+        }
+        consentTaskbar = 0;
         if (taskbar != hiddenTaskbar || taskbarAutoHideOnly != autoHideOnly)
         {
             ApplyTaskbarState(taskbar, originalTaskbarState | 1, autoHideOnly);
@@ -89,6 +105,8 @@ internal static partial class WindowsShell
         SetSecondaryTaskbars(false);
         return true;
     }
+
+    internal static void SetConsentTaskbarVisible(bool pending) => ConsentTaskbarVisible = pending;
 
     // Показывает или прячет панели задач Windows на втором и следующих мониторах; прячет только видимые, чтобы не дёргать окна каждую секунду
     private static void SetSecondaryTaskbars(bool visible)
@@ -156,6 +174,7 @@ internal static partial class WindowsShell
         TakeOverStaleReceipts(recoveryDirectory); // заодно убирает квитанции умерших запусков, их состояние уже не нужно
         recovery = null;
         hiddenTaskbar = 0;
+        consentTaskbar = 0;
     }
 
     public static void WatchTaskbar(int pid)

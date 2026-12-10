@@ -248,6 +248,7 @@ internal static partial class Program
                         VerifyQuickPanel(dock, args[1]);
                         VerifyInternetIndicator(model, args[1]);
                         VerifyFullscreenReveal();
+                        VerifyConsentWindowDetection();
                         await VerifyRevealOrder(dock);
                         await VerifyWidgetSize(dock, model);
                         await VerifyDeviceLists(dock, args[1]);
@@ -580,6 +581,16 @@ internal static partial class Program
     }
 
     // Правила показа дока: поверх полноэкранного окна он выезжает только после задержки у нижнего края
+    private static void VerifyConsentWindowDetection()
+    {
+        string system = Environment.SystemDirectory;
+        if (!WindowsShell.IsConsentWindow(new(1, "Windows", System.IO.Path.Combine(system, "consent.exe"), "consent"), system) ||
+            !WindowsShell.IsConsentWindow(new(1, "Windows", "consent.exe", "consent"), system) ||
+            WindowsShell.IsConsentWindow(new(1, "Everything", @"C:\Other\consent.exe", "consent"), system) ||
+            WindowsShell.IsConsentWindow(new(1, "Запрашивает права администратора", "Everything.exe", "Everything"), system))
+            throw new InvalidOperationException("Incorrect classification of the Windows consent window.");
+    }
+
     private static void VerifyFullscreenReveal()
     {
         bool Show(bool fullscreen, bool autoHide = false, bool hover = false, bool edge = false, int ticks = 0, bool open = false) =>
