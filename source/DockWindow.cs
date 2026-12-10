@@ -327,7 +327,6 @@ internal sealed partial class DockWindow : Window
 
     private void Tick()
     {
-        if (!smoke && barVisible) RefreshWidgetContrast();
         if (!secondary) model.Tick();
         // состояние плеера приходит событиями системного сеанса; раз в две секунды перечитываем на случай пропущенного события
         if (!smoke && !secondary && ticks % 8 == 0) _ = model.Media.Refresh();
@@ -595,7 +594,6 @@ internal sealed partial class DockWindow : Window
     {
         EndDrag(false); // плитки пересобираются, перенос в этот момент прерывается
         faces.Clear();
-        contrastTiles.Clear();
         magnets.Clear();
         dragTiles.Clear();
         appScroller = null;
@@ -929,7 +927,9 @@ internal sealed partial class DockWindow : Window
             tileColor = tileColor.Clone();
             tileColor.Opacity = 1 - .8 * Looks.Clear(P);
         }
-        var button = Button(face, () => { ActivityLog.Record("нажатие на плитку", ActivityLog.Tile(id)); click(); }, tileColor, 13);
+        bool protectInk = !app && Looks.Glassy(P);
+        if (protectInk) tileColor = WidgetContrast.Backing(light);
+        var button = Button(face, () => { ActivityLog.Record("нажатие на плитку", ActivityLog.Tile(id)); click(); }, tileColor, 13, fadeOnHover: !protectInk);
         var tile = Card(button,
             14, Brushes.Transparent, cardVisible && P.TileBorders ? Brush(light ? "#A8CACAD0" : P.Style == "Liquid" ? "#28FFFFFF" : "#AD444447") : null);
         tile.Width = width;
@@ -937,7 +937,6 @@ internal sealed partial class DockWindow : Window
         double spacing = Math.Max(0, P.Spacing) / 2;
         tile.Margin = new(spacing, 0, spacing, 0);
         button.Padding = new(width > 60 ? 8 : 2, 1, width > 60 ? 8 : 2, 1);
-        if (!app && Looks.Glassy(P)) RegisterWidgetContrast(tile, button, light);
         tile.RenderTransformOrigin = new(.5, 1);
         // Масштаб и сдвиг плитки задаёт MagnifyStep каждый кадр (увеличение как в Dock на Mac), здесь только заготовки преобразований
         var magnify = new ScaleTransform();

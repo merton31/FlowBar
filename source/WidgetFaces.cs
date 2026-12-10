@@ -85,9 +85,8 @@ internal static partial class Widgets
         return Right(Stack(city, subtitle), time);
     }
 
-    private static FrameworkElement DateFace(string id, DockModel model, bool gallery, Brush ink, Brush muted, out Action update)
+    private static FrameworkElement DateFace(string id, DockModel model, bool gallery, Brush ink, Brush muted, Brush red, out Action update)
     {
-        var red = Brush("#FF514C");
         var label = Text("", gallery ? 14 : 10, true, id == "Date" ? muted : red);
         var date = Text("", gallery ? 23 : 16, true, ink);
         var time = Text("", gallery ? 22 : 15, true, ink);
@@ -120,7 +119,7 @@ internal static partial class Widgets
     private static FrameworkElement TemperatureFace(DockModel model, bool gallery, Brush ink, Brush muted, out Action update)
     {
         var face = new Grid { Width = gallery ? 51 : 37, Height = gallery ? 51 : 37, Margin = new(0, 0, 10, 0) };
-        var ring = new Meter { Width = face.Width, Height = face.Height, Stroke = Brush("#52D478") };
+        var ring = new Meter { Width = face.Width, Height = face.Height, Stroke = PlotInk(model, gallery, "#52D478") };
         var temp = Text("", gallery ? 15 : 11, true, ink);
         temp.HorizontalAlignment = HorizontalAlignment.Center;
         face.Children.Add(ring);
@@ -128,8 +127,8 @@ internal static partial class Widgets
         var readings = Stack();
         var cpu = Text("", gallery ? 13 : 10, true, ink);
         var ram = Text("", gallery ? 13 : 10, true, ink);
-        var cpuBar = new MetricBar { Width = gallery ? 42 : 31, Height = 4, Fill = Brush("#45B7FF"), Margin = new(7, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
-        var ramBar = new MetricBar { Width = cpuBar.Width, Height = 4, Fill = Brush("#1488FF"), Margin = cpuBar.Margin, VerticalAlignment = VerticalAlignment.Center };
+        var cpuBar = new MetricBar { Width = gallery ? 42 : 31, Height = 4, Fill = PlotInk(model, gallery, "#45B7FF"), Margin = new(7, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+        var ramBar = new MetricBar { Width = cpuBar.Width, Height = 4, Fill = PlotInk(model, gallery, "#1488FF"), Margin = cpuBar.Margin, VerticalAlignment = VerticalAlignment.Center };
         readings.Children.Add(Right(RowStack(Text("CPU", 11, true, muted), cpuBar), cpu));
         readings.Children.Add(Right(RowStack(Text("RAM", 11, true, muted), ramBar), ram));
         readings.VerticalAlignment = VerticalAlignment.Center;
@@ -154,7 +153,8 @@ internal static partial class Widgets
     {
         var down = Text("", gallery ? 14 : 11, true, ink);
         var up = Text("", gallery ? 14 : 11, true, ink);
-        var chart = new TraceView { Height = gallery ? 27 : 16, Margin = new(0, 4, 0, 0) };
+        var chart = new TraceView { Height = gallery ? 27 : 16, Margin = new(0, 4, 0, 0),
+            DownloadInk = PlotInk(model, gallery, "#41CEF4"), UploadInk = PlotInk(model, gallery, "#9B7BFE") };
         update = () =>
         {
             down.Text = $"↓ {Rate(model.Network.Download)}";
@@ -189,7 +189,7 @@ internal static partial class Widgets
     {
         var amount = Text("—", gallery ? 15 : 12, true, ink);
         var status = Text(id, gallery ? 12 : 9, false, muted);
-        var trend = new TraceView { Height = gallery ? 25 : 13 };
+        var trend = new TraceView { Height = gallery ? 25 : 13, DownloadInk = PlotInk(model, gallery, "#41CEF4") };
         ConnectedData.Snapshot? previous = null;
         update = () =>
         {
@@ -224,6 +224,8 @@ internal static partial class Widgets
 
     private sealed class TraceView : FrameworkElement
     {
+        public Brush DownloadInk { get; init; } = Brush("#41CEF4");
+        public Brush UploadInk { get; init; } = Brush("#9B7BFE");
         private double[] first = [], second = [];
         public void Set(double[] a, double[] b)
         {
@@ -237,8 +239,8 @@ internal static partial class Widgets
             double peak = Math.Max(1, Math.Max(first.DefaultIfEmpty().Max(), second.DefaultIfEmpty().Max()));
             var floor = ActualHeight - 2;
             dc.DrawLine(new Pen(Brush("#39393E"), 1), new Point(0, floor), new Point(ActualWidth, floor));
-            Plot(first, Brush("#41CEF4"));
-            Plot(second, Brush("#9B7BFE"));
+            Plot(first, DownloadInk);
+            Plot(second, UploadInk);
             void Plot(double[] points, Brush colour)
             {
                 if (points.Length < 2 || floor < 3) return;
@@ -255,5 +257,11 @@ internal static partial class Widgets
                 dc.DrawGeometry(null, new Pen(colour, 1.8) { LineJoin = PenLineJoin.Round }, line);
             }
         }
+    }
+
+    private static Brush PlotInk(DockModel model, bool gallery, string color)
+    {
+        var brush = Brush(color);
+        return !gallery && Looks.Glassy(model.Settings) ? WidgetContrast.Ink(brush, LightTiles(model.Settings)) : brush;
     }
 }

@@ -1,79 +1,43 @@
 using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace LumaDock;
 
-internal sealed partial class DockWindow
+internal static class WidgetContrast
 {
-    private readonly List<(Border Tile, SolidColorBrush Fill, bool Light)> contrastTiles = [];
-    private long nextContrastSample;
+    // Bound the composite even when bright or dark details cover only part of a tile.
+    internal static Brush Backing(bool light) => new SolidColorBrush(light ? Colors.White : Colors.Black)
+        { Opacity = light ? .90 : .80 };
 
-    // Keep the theme's ink and accent colors. Adapt the backing beneath each
-    // widget to the brightest/darkest sampled pixels, including mixed wallpapers.
-    internal static double WidgetBackingOpacity(bool light, double background)
+    internal static Brush Ink(Brush brush, bool light)
     {
-        background = Math.Clamp(background, 0, 1);
-        // Dark tiles stay below sRGB 0.20 so muted text remains legible.
-        // Light tiles stay above sRGB 0.90 for both primary and secondary ink.
-        return light
-            ? Math.Clamp((.90 - background) / Math.Max(.001, 1 - background), .30, .96)
-            : Math.Clamp(1 - .20 / Math.Max(.001, background), .30, .96);
+        if (brush is not SolidColorBrush solid) return brush;
+        byte boundary = light ? (byte)229 : (byte)51;
+        byte endpoint = light ? (byte)0 : (byte)255;
+        var background = Color.FromRgb(boundary, boundary, boundary);
+        var input = solid.Color;
+        for (int percent = 0; percent <= 100; percent++)
+        {
+            byte Mix(byte channel) => (byte)Math.Round(channel + (endpoint - channel) * percent / 100d);
+            var color = Color.FromRgb(Mix(input.R), Mix(input.G), Mix(input.B));
+            if (Ratio(color, background) >= 4.5)
+                return percent == 0 && input.A == 255 && solid.Opacity == 1 ? brush : new SolidColorBrush(color);
+        }
+        return light ? Brushes.Black : Brushes.White;
     }
 
-    private void RegisterWidgetContrast(Border tile, Button button, bool light)
-    {
-        var fill = new SolidColorBrush(light ? Colors.White : Colors.Black) { Opacity = .96 };
-        button.Background = fill;
-        // Fading the entire button also fades its text into the desktop.
-        button.MouseEnter += (_, _) => button.Opacity = 1;
-        contrastTiles.Add((tile, fill, light));
-        nextContrastSample = 0;
-    }
+    internal static Brush OnFill(Brush fill) => fill is SolidColorBrush solid &&
+        Ratio(Colors.Black, solid.Color) >= Ratio(Colors.White, solid.Color) ? Brushes.Black : Brushes.White;
 
-    private void RefreshWidgetContrast()
+    internal static double Ratio(Color first, Color second)
     {
-        long now = Environment.TickCount64;
-        if (!IsVisible || WindowState == WindowState.Minimized || contrastTiles.Count == 0 || now < nextContrastSample) return;
-        nextContrastSample = now + 500;
-        try
+        static double Linear(byte channel)
         {
-            var origin = PointToScreen(new System.Windows.Point(0, 0));
-            var dpi = VisualTreeHelper.GetDpi(this);
-            int width = Math.Max(1, (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX));
-            int height = Math.Max(1, (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY));
-            if (width > 16384 || height > 2048) return;
-            using var bitmap = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-            // Standard SRCCOPY omits layered windows, as in the existing glass capture.
-            using (var graphics = Graphics.FromImage(bitmap))
-                graphics.CopyFromScreen((int)origin.X, (int)origin.Y, 0, 0, bitmap.Size, CopyPixelOperation.SourceCopy);
-            foreach (var (tile, fill, light) in contrastTiles)
-            {
-                if (!tile.IsVisible || tile.ActualWidth < 1 || tile.ActualHeight < 1) continue;
-                var location = tile.PointToScreen(new System.Windows.Point(0, 0));
-                double extreme = light ? 1 : 0;
-                for (int row = 0; row < 3; row++)
-                    for (int column = 0; column < 7; column++)
-                    {
-                        int x = Math.Clamp((int)(location.X - origin.X + tile.ActualWidth * dpi.DpiScaleX * (column + .5) / 7), 0, width - 1);
-                        int y = Math.Clamp((int)(location.Y - origin.Y + tile.ActualHeight * dpi.DpiScaleY * (row + .5) / 3), 0, height - 1);
-                        var pixel = bitmap.GetPixel(x, y);
-                        double sample = light ? Math.Min(pixel.R, Math.Min(pixel.G, pixel.B)) / 255d :
-                            Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) / 255d;
-                        extreme = light ? Math.Min(extreme, sample) : Math.Max(extreme, sample);
-                    }
-                double target = WidgetBackingOpacity(light, extreme);
-                // Restore contrast immediately. Ease only toward more transparency.
-                double opacity = target >= fill.Opacity ? target : Math.Max(target, fill.Opacity - .10);
-                if (Math.Abs(fill.Opacity - opacity) > .005) fill.Opacity = opacity;
-            }
+            double value = channel / 255d;
+            return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
-        {
-            foreach (var entry in contrastTiles) entry.Fill.Opacity = .96;
-        }
+        static double Luminance(Color color) => .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
+        double a = Luminance(first), b = Luminance(second);
+        return (Math.Max(a, b) + .05) / (Math.Min(a, b) + .05);
     }
 }

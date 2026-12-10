@@ -107,6 +107,9 @@ internal static partial class Widgets
         var accent = Accent(p);
         // кружки с кнопками и дорожки индикаторов: на светлых плитках полупрозрачные тёмные (светло-серые), иначе тёмный значок пропадает на тёмном кружке
         bool lightTile = !gallery && LightTiles(p);
+        bool protectInk = !gallery && Looks.Glassy(p);
+        if (protectInk) accent = WidgetContrast.Ink(accent, lightTile);
+        Brush StatusInk(string color) => protectInk ? WidgetContrast.Ink(Brush(color), lightTile) : Brush(color);
         var chip = lightTile ? Brush("#26000000") : Brush("#2C2C2F");
         var track = lightTile ? Brush("#2E000000") : Brush("#2A2A2D");
         var value = Text("", gallery ? 32 : 22, true, ink);
@@ -148,7 +151,7 @@ internal static partial class Widgets
                 return strip;
             case "Segment Clock":
                 var segmentClock = new SegmentFace { Width = gallery ? 172 : 108, Height = gallery ? 41 : 26, Ink = ink };
-                var segmentDay = Text("", gallery ? 11 : 8, true, Brush("#FF5835"));
+                var segmentDay = Text("", gallery ? 11 : 8, true, StatusInk("#FF5835"));
                 var segmentDate = Text("", gallery ? 13 : 9, true, ink);
                 var dayBadge = Card(segmentDay, 8, Brushes.Transparent, Brush("#FF5835"));
                 dayBadge.Padding = new(5, 0, 5, 0);
@@ -232,7 +235,7 @@ internal static partial class Widgets
             case "Date":
             case "Today":
             case "Day Number":
-                return DateFace(widget.Id, model, gallery, ink, muted, out update);
+                return DateFace(widget.Id, model, gallery, ink, muted, StatusInk("#FF514C"), out update);
             case "Day Progress":
             case "Month Progress":
             case "Year Progress":
@@ -268,7 +271,7 @@ internal static partial class Widgets
             case "Battery Dots":
             case "Battery Gauge":
                 var ring = new Meter { Width = gallery ? 48 : 35, Height = gallery ? 48 : 35,
-                    Stroke = widget.Id == "CPU" ? Brush("#40D0F4") : accent, Variant = widget.Id };
+                    Stroke = widget.Id == "CPU" ? StatusInk("#40D0F4") : accent, Variant = widget.Id };
                 var meterValue = Text("", gallery ? 14 : 10, true, ink);
                 meterValue.HorizontalAlignment = HorizontalAlignment.Center;
                 var meter = Stack(Symbol(widget.Glyph, gallery ? 12 : 9, muted), meterValue);
@@ -306,9 +309,10 @@ internal static partial class Widgets
             case "Pomodoro":
             case "Timer":
             case "Stopwatch":
-                var status = Text("", gallery ? 13 : 10, true, widget.Id == "Pomodoro" ? Brush("#FF4B44") : accent);
-                var play = Symbol("\uE768", gallery ? 16 : 12);
-                var circle = Card(play, 20, widget.Id == "Pomodoro" ? Brush("#FF443B") : accent);
+                var status = Text("", gallery ? 13 : 10, true, widget.Id == "Pomodoro" ? StatusInk("#FF4B44") : accent);
+                var playFill = widget.Id == "Pomodoro" ? StatusInk("#FF443B") : accent;
+                var play = Symbol("\uE768", gallery ? 16 : 12, protectInk ? WidgetContrast.OnFill(playFill) : null);
+                var circle = Card(play, 20, playFill);
                 circle.Width = circle.Height = gallery ? 32 : 25;
                 circle.VerticalAlignment = VerticalAlignment.Center;
                 if (!gallery) circle.PreviewMouseLeftButtonUp += (_, e) =>
@@ -370,7 +374,8 @@ internal static partial class Widgets
             case "Quick Toggles":
                 var toggles = RowStack();
                 toggles.HorizontalAlignment = HorizontalAlignment.Center;
-                var radios = new List<(string Name, Border Tile)>();
+                var radios = new List<(string Name, Border Tile, TextBlock Icon, TextBlock Arrow)>();
+                var activeInk = WidgetContrast.OnFill(accent);
                 var neutral = lightTile ? Brush("#26000000") : Brush("#28292B");
                 ConnectivityIcon? connection = null;
                 Border? connectionTile = null;
@@ -379,7 +384,8 @@ internal static partial class Widgets
                     if (!gallery && name == "Wi-Fi" && !WifiNetworks.HasAdapterCached) continue; // адаптера Wi-Fi нет — кнопки нет
                     bool wide = name is "Wi-Fi" or "Bluetooth";
                     FrameworkElement icon = name == "Ethernet" ? connection = new ConnectivityIcon(ink, gallery ? 23 : 19) : Symbol(glyph, gallery ? 17 : 13, ink);
-                    FrameworkElement symbol = wide ? RowStack(icon, Text("  ›", gallery ? 19 : 14, true, muted)) : icon;
+                    var arrow = wide ? Text("  ›", gallery ? 19 : 14, true, muted) : null;
+                    FrameworkElement symbol = arrow is not null ? RowStack(icon, arrow) : icon;
                     symbol.HorizontalAlignment = HorizontalAlignment.Center;
                     var tile = Card(symbol, gallery ? 27 : 18, neutral);
                     tile.Height = gallery ? 49 : 30;
@@ -387,7 +393,7 @@ internal static partial class Widgets
                     tile.Margin = new(2, 0, 2, 0);
                     tile.ToolTip = L10n.T(name);
                     if (name == "Ethernet") connectionTile = tile;
-                    if (wide) radios.Add((name, tile));
+                    if (arrow is not null) radios.Add((name, tile, (TextBlock)icon, arrow));
                     if (quickAction is not null)
                     {
                         tile.PreviewMouseLeftButtonDown += (_, e) => e.Handled = tile.CaptureMouse();
@@ -406,8 +412,13 @@ internal static partial class Widgets
                 {
                     connection?.Update();
                     if (connectionTile is not null) connectionTile.ToolTip = L10n.T(InternetConnectivity.Description(InternetConnectivity.Current));
-                    foreach (var (name, tile) in radios)
-                        tile.Background = model.Radios.Read(name) == RadioController.State.On ? accent : neutral;
+                    foreach (var (name, tile, icon, arrow) in radios)
+                    {
+                        bool on = model.Radios.Read(name) == RadioController.State.On;
+                        tile.Background = on ? accent : neutral;
+                        icon.Foreground = on && protectInk ? activeInk : ink;
+                        arrow.Foreground = on && protectInk ? activeInk : muted;
+                    }
                 };
                 return toggles;
             case "Brightness":

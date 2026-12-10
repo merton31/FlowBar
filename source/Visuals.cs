@@ -36,7 +36,7 @@ internal static partial class Visuals
         new() { Child = content, CornerRadius = new(radius), Background = background ?? Row,
             BorderBrush = stroke, BorderThickness = new(stroke is null ? 0 : 1), SnapsToDevicePixels = true };
 
-    public static Button Button(object content, Action click, Brush? background = null, double radius = 10)
+    public static Button Button(object content, Action click, Brush? background = null, double radius = 10, bool fadeOnHover = true)
     {
         var border = new FrameworkElementFactory(typeof(Border), "ButtonFrame");
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
@@ -59,8 +59,11 @@ internal static partial class Visuals
         };
         if (content is string title && !string.IsNullOrWhiteSpace(title))
             System.Windows.Automation.AutomationProperties.SetName(button, L10n.T(title));
-        button.MouseEnter += (_, _) => button.Opacity = .82;
-        button.MouseLeave += (_, _) => button.Opacity = 1;
+        if (fadeOnHover)
+        {
+            button.MouseEnter += (_, _) => button.Opacity = .82;
+            button.MouseLeave += (_, _) => button.Opacity = 1;
+        }
         button.Click += (_, _) => click();
         return button;
     }
