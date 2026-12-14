@@ -573,6 +573,7 @@ internal static partial class L10n
         ["Unread"] = "Непрочитанные",
         ["Allow access"] = "Нужен доступ",
         ["Language"] = "Язык ввода",
+        ["Windows language settings"] = "Параметры языка Windows",
         ["Quick Toggles"] = "Быстрые настройки",
         ["No internet access"] = "Нет доступа к интернету",
         ["Internet access (Ethernet)"] = "Доступ к интернету (Ethernet)",

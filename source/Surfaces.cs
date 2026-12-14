@@ -1002,7 +1002,7 @@ internal sealed partial class DockWindow
         var target = WindowsShell.Foreground();
         var current = WindowsShell.LayoutFor(target);
         var layouts = System.Windows.Forms.InputLanguage.InstalledInputLanguages;
-        return Surface("Language", 336, 96 + 56 * Math.Clamp(layouts.Count, 1, 6), true, (window, shell) =>
+        return Surface("Language", 336, 142 + 56 * Math.Clamp(layouts.Count, 1, 6), true, (window, shell) =>
         {
             shell.Padding = new(12);
             var header = Right(Text("Language", 16, true), CloseButton(window));
@@ -1029,7 +1029,17 @@ internal sealed partial class DockWindow
                 list.Children.Add(option);
                 if (selected) option.Loaded += (_, _) => option.BringIntoView();
             }
-            shell.Child = new DockPanel { Children = { header, Scroll(list) } };
+            const string settingsLabel = "Windows language settings";
+            var settings = Button(Right(Text(settingsLabel, 14, true), Symbol("\uE713", 16)), () =>
+            {
+                window.Close();
+                WindowsShell.Launch("ms-settings:regionlanguage");
+            });
+            System.Windows.Automation.AutomationProperties.SetName(settings, L10n.T(settingsLabel));
+            settings.Height = 38;
+            settings.Margin = new(0, 8, 0, 0);
+            DockPanel.SetDock(settings, Dock.Bottom);
+            shell.Child = new DockPanel { Children = { header, settings, Scroll(list) } };
         }, anchor);
     }
 
