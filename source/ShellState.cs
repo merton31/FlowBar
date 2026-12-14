@@ -290,10 +290,32 @@ internal static partial class WindowsShell
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return false; }
     }
 
+    public static nint LayoutFor(nint window) => GetKeyboardLayout(GetWindowThreadProcessId(window, out _));
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size, Flags;
+        public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+
+    public static void SelectLayout(nint target, nint layout)
+    {
+        if (target == 0 || (GetForegroundWindow() != target && !SetForegroundWindow(target))) return;
+        var thread = GetWindowThreadProcessId(target, out _);
+        if (thread == 0 || GetKeyboardLayout(thread) == layout) return;
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        var focus = GetGUIThreadInfo(thread, ref info) && info.Focus != 0 ? info.Focus : target;
+        PostMessage(focus, 0x0050, 0, layout); // WM_INPUTLANGCHANGEREQUEST
+    }
+
     public static string InputLanguage()
     {
-        var thread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
-        int lang = (int)(GetKeyboardLayout(thread).ToInt64() & 0xffff);
+        var layout = LayoutFor(GetForegroundWindow());
+        int lang = (int)(layout.ToInt64() & 0xffff);
         try { return CultureInfo.GetCultureInfo(lang).TwoLetterISOLanguageName.ToUpperInvariant(); }
         catch (CultureNotFoundException) { return "—"; }
     }

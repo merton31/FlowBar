@@ -284,7 +284,7 @@ internal static partial class Program
                             $"Wi-Fi: {model.Radios.Read("Wi-Fi")}; Bluetooth: {model.Radios.Read("Bluetooth")}");
                         foreach (var id in new[] { "Calendar", "Screen Time", "Day Timeline", "Weather", "Audio Output", "World Clocks", "World Time", "Network",
                             "Now Playing", "AI Limits", "Total Revenue", "Storage", "Wallpaper Gallery", "Hourly", "Sunrise & Sunset",
-                            "Stock Chart", "Quick Toggles", "Bluetooth" })
+                            "Stock Chart", "Quick Toggles", "Bluetooth", "Language" })
                         {
                             surface = dock.OpenWidget(id) ?? throw new InvalidOperationException(id + " did not open");
                             Capture(surface, Path.Combine(args[1], id.Replace(' ', '-') + ".png"));

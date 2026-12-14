@@ -887,7 +887,6 @@ internal sealed partial class DockWindow
             "WhatsApp" => UnreadNotifications.OpenWhatsApp,
             "Keyboard" => () => WindowsShell.Key(0x5B, 0x11, 0x4F),
             "Theme Toggle" => WindowsShell.ToggleTheme,
-            "Language" => () => WindowsShell.Key(0x5B, 0x20),
             "Do Not Disturb" => () => WindowsShell.Launch("ms-settings:notifications"),
             "Desktop" => () => WindowsShell.Launch(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
             "Documents" => () => WindowsShell.Launch(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)),
@@ -926,6 +925,7 @@ internal sealed partial class DockWindow
         if (id is "Weather" or "Weather Details" or "Today & Forecast" or "Weather Status" or "Hourly" or "Sunrise & Sunset" or "Clock & Weather")
             return Surface(id, id == "Weather" ? 560 : 510, id == "Weather" ? 620 : 550, true,
                 (window, shell) => Weather(shell, window, id), anchor);
+        if (id == "Language") return LanguagePicker(anchor);
         if (id is "Quick Toggles" or "Wi-Fi" or "Bluetooth")
             return Surface(id, 390, id == "Quick Toggles" ? 362 : 500, true,
                 (window, shell) => QuickToggleSurface(window, shell, id, anchor), anchor);
@@ -994,6 +994,43 @@ internal sealed partial class DockWindow
                         break;
                 }
             }, anchor);
+    }
+
+    private Window LanguagePicker(FrameworkElement? anchor)
+    {
+        // Сохраняем окно до открытия карточки, пока фокус ещё у приложения.
+        var target = WindowsShell.Foreground();
+        var current = WindowsShell.LayoutFor(target);
+        var layouts = System.Windows.Forms.InputLanguage.InstalledInputLanguages;
+        return Surface("Language", 336, 96 + 56 * Math.Clamp(layouts.Count, 1, 6), true, (window, shell) =>
+        {
+            shell.Padding = new(12);
+            var header = Right(Text("Language", 16, true), CloseButton(window));
+            header.Margin = new(8, 0, 0, 9);
+            DockPanel.SetDock(header, Dock.Top);
+            var list = Stack();
+            foreach (System.Windows.Forms.InputLanguage layout in layouts)
+            {
+                bool selected = layout.Handle == current;
+                var name = L10n.Russian ? layout.Culture.NativeName : layout.Culture.EnglishName;
+                var caption = layout.LayoutName;
+                var label = Stack(RawText(name, 14, true), RawText(caption, 12, false, Muted));
+                var mark = Symbol(selected ? "\uE73E" : "", 16, Paper);
+                mark.Width = 24;
+                var option = Button(Right(label, mark), () =>
+                {
+                    window.Close();
+                    WindowsShell.SelectLayout(target, layout.Handle);
+                }, selected ? Brush("#35445C") : Row);
+                option.Height = 52;
+                option.Margin = new(0, 0, 0, 4);
+                option.ToolTip = $"{name} · {caption}";
+                System.Windows.Automation.AutomationProperties.SetName(option, (string)option.ToolTip);
+                list.Children.Add(option);
+                if (selected) option.Loaded += (_, _) => option.BringIntoView();
+            }
+            shell.Child = new DockPanel { Children = { header, Scroll(list) } };
+        }, anchor);
     }
 
     private void TodoSurface(DockPanel content, TextBlock subtitle)
